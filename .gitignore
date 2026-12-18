@@ -1,0 +1,22 @@
+# Local tool downloads (kind, plugins) and Python venvs
+.tools/
+.venv/
+bin/
+
+# Go
+app/coverage.out
+*.test
+*.out
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Secrets never belong here
+.env
+*.pem
+*.key
+kubeconfig
