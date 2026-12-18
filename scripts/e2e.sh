@@ -58,10 +58,10 @@ wait_for_new_hash() {
 # Polls the check functions; prints progress while waiting.
 wait_until() {
   local what="$1" timeout="$2" ok="$3" bad="${4:-}"
-  local deadline=$((SECONDS + timeout)) last=0
+  local start=$SECONDS deadline=$((SECONDS + timeout)) last=0
   while ((SECONDS < deadline)); do
     if "$ok"; then
-      info "$what after ${SECONDS}s total: $(status_line)"
+      info "$what after $((SECONDS - start))s: $(status_line)"
       return 0
     fi
     if [[ -n "$bad" ]] && "$bad"; then

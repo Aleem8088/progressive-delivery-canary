@@ -35,6 +35,23 @@ The CI end-to-end job proves both paths on a kind cluster on every push:
 4. revert the desired state to 2.0.0 and assert the Rollout goes back to
    Healthy without starting new pods
 
+### What one run looked like
+
+From the e2e log of
+[run 50385972453](https://github.com/Aleem8088/progressive-delivery-canary/actions/runs/50385972453)
+on 18 December 2026, on a GitHub-hosted `ubuntu-24.04` runner with the kind
+profile timings. These are single-run numbers, not a benchmark:
+
+| | Result | Analysis (last measurement) |
+|---|---|---|
+| 2.0.0 (good) | promoted 201s after deploy, 11 successful measurements per metric | success rate 0.996, p95 0.024s |
+| 3.0.0 (bad) | aborted 52s after deploy, 2 failed measurements per metric | success rate 0.728, p95 0.495s |
+
+The abort message Argo Rollouts wrote was:
+`RolloutAborted: Rollout aborted update to revision 3: Background analysis phase error/failed: Metric "success-rate" assessed Failed due to failed (2) > failureLimit (1)`.
+The whole job, including creating the cluster and installing Prometheus and
+Argo Rollouts, took about 6 minutes.
+
 ## Architecture
 
 ```mermaid
@@ -114,12 +131,13 @@ sum(increase(http_requests_total{..., rollouts_pod_template_hash="<canary>"}[1m]
 
 ## Quickstart
 
-You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, Helm 3.8+ or 4,
-make and bash. Go is only needed for `make test`.
+You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, Helm 4 (CI uses
+4.3.3; Helm 3.8+ should work but I have not tested it), make and bash. Go is
+only needed for `make test`.
 
 ```bash
 make up          # kind cluster + Prometheus + Argo Rollouts + images (a few minutes)
-make e2e         # the same end-to-end test CI runs (about 8 minutes)
+make e2e         # the same end-to-end test CI runs (about 4-5 minutes)
 ```
 
 Or step through it by hand and watch:
