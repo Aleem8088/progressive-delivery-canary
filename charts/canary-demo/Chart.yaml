@@ -1,0 +1,22 @@
+apiVersion: v2
+name: canary-demo
+description: Demo HTTP service shipped as an Argo Rollouts canary, gated by Prometheus success-rate and p95 latency analysis.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/Aleem8088/progressive-delivery-canary
+sources:
+  - https://github.com/Aleem8088/progressive-delivery-canary
+maintainers:
+  - name: Mohammed Aleemullah
+    url: https://github.com/Aleem8088
+keywords:
+  - argo-rollouts
+  - canary
+  - progressive-delivery
+  - prometheus
+annotations:
+  # The chart needs these CRDs to exist in the cluster. It does not install
+  # them; the platform layer (Argo Rollouts, prometheus-operator) does.
+  requiredCRDs: "rollouts.argoproj.io, analysistemplates.argoproj.io, servicemonitors.monitoring.coreos.com"

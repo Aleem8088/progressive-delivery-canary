@@ -1,0 +1,19 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "canary-demo.fullname" . }}
+  labels:
+    {{- include "canary-demo.labels" . | nindent 4 }}
+spec:
+  # Covers stable and canary pods together: a node drain mid-rollout can take
+  # at most this many pods of the service at once, whichever ReplicaSet they
+  # belong to.
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  # Let evictions proceed for pods that are not Ready (e.g. a crashing canary)
+  # so they cannot block node drains.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "canary-demo.selectorLabels" . | nindent 6 }}
+{{- end }}

@@ -1,0 +1,53 @@
+# In-cluster load generator. It ships in the same image as the service
+# (the /loadgen binary) and sends steady traffic through the Service, so
+# canary pods receive their share and produce metrics for the analysis.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  labels:
+    app.kubernetes.io/name: loadgen
+    app.kubernetes.io/part-of: canary-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: loadgen
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: loadgen
+        app.kubernetes.io/part-of: canary-demo
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: loadgen
+          image: canary-demo:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["/loadgen"]
+          args:
+            - run
+            - -url=http://canary-demo.demo.svc.cluster.local/
+            - -rps=20
+            - -concurrency=16
+            - -timeout=2s
+            - -report-every=15s
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            privileged: false
+            capabilities:
+              drop: ["ALL"]

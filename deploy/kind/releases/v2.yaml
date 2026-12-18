@@ -1,0 +1,8 @@
+# Release 2: a good build. Not perfect on purpose: 1% errors and 20ms of
+# extra latency, both well inside the analysis gates (>=95% success,
+# p95 <= 250ms). It should be promoted step by step.
+image:
+  tag: "2.0.0"
+app:
+  errorRate: 0.01
+  extraLatencyMs: 20

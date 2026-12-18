@@ -1,0 +1,18 @@
+# Argo Rollouts controller for the demo cluster.
+controller:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  metrics:
+    enabled: true
+    # Lets the demo Prometheus scrape rollout_info and analysis_run metrics,
+    # which the runbook uses.
+    serviceMonitor:
+      enabled: true
+
+dashboard:
+  enabled: false

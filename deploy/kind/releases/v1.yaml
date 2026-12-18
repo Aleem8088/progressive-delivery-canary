@@ -1,0 +1,7 @@
+# Release 1: the first version. A Rollout's first revision has no stable
+# version to compare against, so it goes straight to 100% without analysis.
+image:
+  tag: "1.0.0"
+app:
+  errorRate: 0
+  extraLatencyMs: 0

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "canary-demo values",
+  "type": "object",
+  "required": ["replicaCount", "image", "app", "rollout", "analysis"],
+  "properties": {
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "At least 2, otherwise the first canary step replaces the only stable pod."
+    },
+    "image": {
+      "type": "object",
+      "required": ["repository"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string"},
+        "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
+      }
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "errorRate": {"type": "number", "minimum": 0, "maximum": 1},
+        "extraLatencyMs": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "drainDelay": {"type": "string", "pattern": "^[0-9]+(ms|s|m)$"}
+      }
+    },
+    "containerPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "rollout": {
+      "type": "object",
+      "required": ["steps"],
+      "properties": {
+        "revisionHistoryLimit": {"type": "integer", "minimum": 1},
+        "progressDeadlineSeconds": {"type": "integer", "minimum": 60},
+        "progressDeadlineAbort": {"type": "boolean"},
+        "maxSurge": {"type": ["string", "integer"]},
+        "maxUnavailable": {"type": ["string", "integer"]},
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "setWeight": {"type": "integer", "minimum": 0, "maximum": 100},
+              "pause": {
+                "type": "object",
+                "properties": {"duration": {"type": ["string", "integer"]}}
+              },
+              "analysis": {"type": "object"},
+              "setCanaryScale": {"type": "object"}
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "required": ["enabled", "startingStep", "prometheus", "interval", "rateWindow", "minRequests", "successRate", "latencyP95"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "startingStep": {"type": "integer", "minimum": 0},
+        "prometheus": {
+          "type": "object",
+          "required": ["address"],
+          "properties": {
+            "address": {"type": "string", "pattern": "^https?://"},
+            "timeout": {"type": "integer", "minimum": 1}
+          }
+        },
+        "initialDelay": {"type": "string", "pattern": "^[0-9]+(s|m|h)$"},
+        "interval": {"type": "string", "pattern": "^[0-9]+(s|m|h)$"},
+        "rateWindow": {"type": "string", "pattern": "^[0-9]+(s|m|h)$"},
+        "minRequests": {"type": "integer", "minimum": 1},
+        "consecutiveErrorLimit": {"type": "integer", "minimum": 0},
+        "successRate": {
+          "type": "object",
+          "required": ["threshold"],
+          "properties": {
+            "threshold": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            "failureLimit": {"type": "integer", "minimum": 0},
+            "inconclusiveLimit": {"type": "integer", "minimum": 0}
+          }
+        },
+        "latencyP95": {
+          "type": "object",
+          "required": ["thresholdSeconds"],
+          "properties": {
+            "thresholdSeconds": {"type": "number", "exclusiveMinimum": 0},
+            "failureLimit": {"type": "integer", "minimum": 0},
+            "inconclusiveLimit": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "maxUnavailable": {"type": ["string", "integer"]}
+      }
+    },
+    "serviceMonitor": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "interval": {"type": "string"},
+        "scrapeTimeout": {"type": "string"},
+        "labels": {"type": "object"}
+      }
+    }
+  }
+}

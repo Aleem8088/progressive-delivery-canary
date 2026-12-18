@@ -1,0 +1,30 @@
+# Kind profile for the canary-demo chart: same chart, shorter clocks.
+# Production-ish defaults live in charts/canary-demo/values.yaml; this file
+# only shrinks timings so a full promote + abort cycle fits in a CI job.
+image:
+  repository: canary-demo
+  pullPolicy: IfNotPresent
+
+rollout:
+  progressDeadlineSeconds: 300
+  steps:
+    - setWeight: 20
+    - pause: {duration: 45s}
+    - setWeight: 40
+    - pause: {duration: 45s}
+    - setWeight: 60
+    - pause: {duration: 45s}
+    - setWeight: 80
+    - pause: {duration: 45s}
+
+analysis:
+  initialDelay: 30s
+  interval: 15s
+  rateWindow: 1m
+  # The load generator sends ~20 rps, so one canary pod out of five sees
+  # roughly 240 requests a minute. 50 is a comfortable floor.
+  minRequests: 50
+
+serviceMonitor:
+  interval: 5s
+  scrapeTimeout: 3s

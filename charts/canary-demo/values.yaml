@@ -1,0 +1,151 @@
+# Default values for canary-demo. The kind profile in deploy/kind/ shortens
+# the timings so the end-to-end test finishes in a few minutes; everything else
+# is the same chart that CI validates.
+
+replicaCount: 5
+
+image:
+  repository: canary-demo
+  # Defaults to the chart appVersion. The tag is also exported to the
+  # container as APP_VERSION so responses and metrics show which build answered.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Runtime behaviour of the demo app. These exist so a "bad build" can be
+# simulated without writing a bad build.
+app:
+  # Probability (0..1) that GET / returns a 500.
+  errorRate: 0
+  # Extra latency added to every GET /, in milliseconds.
+  extraLatencyMs: 0
+  # How long the pod keeps serving after SIGTERM while reporting not-ready.
+  drainDelay: 5s
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+service:
+  type: ClusterIP
+  port: 80
+
+containerPort: 8080
+
+rollout:
+  revisionHistoryLimit: 3
+  # Abort (and roll back to stable) if a step makes no progress for this long,
+  # rather than leaving a half-shipped canary around indefinitely.
+  progressDeadlineSeconds: 600
+  progressDeadlineAbort: true
+  # Replica-based canary: with 5 replicas each 20% step is one pod.
+  maxSurge: "20%"
+  maxUnavailable: 0
+  steps:
+    - setWeight: 20
+    - pause: {duration: 2m}
+    - setWeight: 40
+    - pause: {duration: 2m}
+    - setWeight: 60
+    - pause: {duration: 2m}
+    - setWeight: 80
+    - pause: {duration: 2m}
+
+# Background analysis runs from `startingStep` until the rollout completes.
+# Any failed metric aborts the rollout and scales the canary away.
+analysis:
+  enabled: true
+  # Index into rollout.steps. 1 means "after the first setWeight", so the
+  # canary already has pods (and traffic) when the first measurement runs.
+  startingStep: 1
+  prometheus:
+    address: http://prometheus-operated.monitoring.svc:9090
+    # Query timeout in seconds.
+    timeout: 10
+  # Wait before the first measurement so the canary has scraped samples.
+  initialDelay: 1m
+  interval: 1m
+  # Range used inside rate() / increase(). Should span several scrapes.
+  rateWindow: 2m
+  # Below this many canary requests in rateWindow a measurement is
+  # inconclusive instead of passing on thin data.
+  minRequests: 100
+  # Measurement errors (Prometheus unreachable, bad query) tolerated in a row
+  # before the run errors out.
+  consecutiveErrorLimit: 3
+  successRate:
+    # Minimum share of non-5xx responses from canary pods.
+    threshold: 0.95
+    failureLimit: 1
+    inconclusiveLimit: 2
+  latencyP95:
+    # Maximum p95 latency of canary pods, in seconds.
+    thresholdSeconds: 0.25
+    failureLimit: 1
+    inconclusiveLimit: 2
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+probes:
+  readiness:
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 2
+  liveness:
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  startup:
+    periodSeconds: 2
+    timeoutSeconds: 2
+    failureThreshold: 15
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    cpu: 500m
+    memory: 64Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  privileged: false
+  capabilities:
+    drop: ["ALL"]
+
+terminationGracePeriodSeconds: 30
+
+# Soft spread across nodes; ScheduleAnyway keeps single-node clusters working.
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  scrapeTimeout: 5s
+  # Extra labels, e.g. to match a Prometheus serviceMonitorSelector.
+  labels: {}

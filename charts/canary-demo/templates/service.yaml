@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "canary-demo.fullname" . }}
+  labels:
+    {{- include "canary-demo.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  # Selects stable and canary pods alike; the traffic split is the ratio of
+  # ready pods behind this Service.
+  selector:
+    {{- include "canary-demo.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP

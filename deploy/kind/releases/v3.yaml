@@ -1,0 +1,8 @@
+# Release 3: a bad build. 25% of requests fail and every request is 400ms
+# slower. Both gates should fail on the first canary step and the rollout
+# should abort with 2.0.0 still serving.
+image:
+  tag: "3.0.0"
+app:
+  errorRate: 0.25
+  extraLatencyMs: 400

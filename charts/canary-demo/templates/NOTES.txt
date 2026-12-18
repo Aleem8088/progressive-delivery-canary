@@ -1,0 +1,18 @@
+{{ include "canary-demo.fullname" . }} {{ include "canary-demo.imageTag" . }} is rolling out as an Argo Rollouts canary.
+
+Watch it (needs the kubectl-argo-rollouts plugin):
+  kubectl argo rollouts get rollout {{ include "canary-demo.fullname" . }} -n {{ .Release.Namespace }} --watch
+
+Without the plugin:
+  kubectl get rollout {{ include "canary-demo.fullname" . }} -n {{ .Release.Namespace }} -w
+  kubectl get analysisrun -n {{ .Release.Namespace }}
+{{- if .Values.analysis.enabled }}
+
+Analysis gates (canary pods only, {{ .Values.analysis.rateWindow }} window, every {{ .Values.analysis.interval }}):
+  success rate >= {{ .Values.analysis.successRate.threshold }}
+  p95 latency  <= {{ .Values.analysis.latencyP95.thresholdSeconds }}s
+A failed gate aborts the rollout and returns all traffic to the stable version.
+{{- else }}
+
+Analysis is disabled: the steps will run on timers alone.
+{{- end }}

@@ -1,0 +1,65 @@
+{{- if .Values.analysis.enabled }}
+{{- $a := .Values.analysis }}
+{{- $sel := include "canary-demo.canarySelector" . }}
+{{- $window := $a.rateWindow }}
+{{- /*
+Result handling, shared by both metrics:
+  * The query returns an empty vector when the canary has served fewer than
+    minRequests requests in the window (the trailing "and" clause), and NaN
+    when there is no traffic at all. Both are treated as Inconclusive: neither
+    the success nor the failure condition matches. Too many inconclusive
+    measurements pause the rollout for a human instead of promoting on thin
+    data.
+  * Prometheus being unreachable or the query failing is an Error, which is
+    counted against consecutiveErrorLimit.
+*/}}
+{{- $hasData := "len(result) > 0 && !isNaN(result[0])" }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ include "canary-demo.analysisTemplateName" . }}
+  labels:
+    {{- include "canary-demo.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: success-rate
+      initialDelay: {{ $a.initialDelay }}
+      interval: {{ $a.interval }}
+      failureLimit: {{ $a.successRate.failureLimit }}
+      inconclusiveLimit: {{ $a.successRate.inconclusiveLimit }}
+      consecutiveErrorLimit: {{ $a.consecutiveErrorLimit }}
+      successCondition: {{ printf "%s && result[0] >= %v" $hasData $a.successRate.threshold | quote }}
+      failureCondition: {{ printf "%s && result[0] < %v" $hasData $a.successRate.threshold | quote }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheus.address }}
+          timeout: {{ $a.prometheus.timeout }}
+          query: |
+            (
+              sum(rate(http_requests_total{ {{- $sel }}, code!~"5.."}[{{ $window }}]))
+              /
+              sum(rate(http_requests_total{ {{- $sel }}}[{{ $window }}]))
+            )
+            and
+            sum(increase(http_requests_total{ {{- $sel }}}[{{ $window }}])) >= {{ $a.minRequests }}
+    - name: latency-p95
+      initialDelay: {{ $a.initialDelay }}
+      interval: {{ $a.interval }}
+      failureLimit: {{ $a.latencyP95.failureLimit }}
+      inconclusiveLimit: {{ $a.latencyP95.inconclusiveLimit }}
+      consecutiveErrorLimit: {{ $a.consecutiveErrorLimit }}
+      successCondition: {{ printf "%s && result[0] <= %v" $hasData $a.latencyP95.thresholdSeconds | quote }}
+      failureCondition: {{ printf "%s && result[0] > %v" $hasData $a.latencyP95.thresholdSeconds | quote }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheus.address }}
+          timeout: {{ $a.prometheus.timeout }}
+          query: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_seconds_bucket{ {{- $sel }}}[{{ $window }}]))
+            )
+            and
+            sum(increase(http_requests_total{ {{- $sel }}}[{{ $window }}])) >= {{ $a.minRequests }}
+{{- end }}
