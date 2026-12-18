@@ -1,0 +1,54 @@
+name: e2e
+
+# Full canary cycle on a throwaway kind cluster: install Prometheus and Argo
+# Rollouts, deploy v1, promote a good v2, and check that a bad v3 is aborted
+# by the analysis while v2 keeps serving.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kind:
+    name: Canary promote and abort on kind
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          config: deploy/kind/kind-config.yaml
+          cluster_name: canary
+          wait: 120s
+
+      - name: Build image and load into kind
+        run: ./scripts/build-image.sh
+
+      - name: Install Prometheus and Argo Rollouts
+        run: ./scripts/install-platform.sh
+
+      - name: Run end-to-end test
+        run: ./scripts/e2e.sh
+
+      - name: Load generator view of the run
+        if: always()
+        run: kubectl -n demo logs deploy/loadgen --tail=60 || true
