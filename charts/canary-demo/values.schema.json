@@ -23,7 +23,8 @@
       "properties": {
         "errorRate": {"type": "number", "minimum": 0, "maximum": 1},
         "extraLatencyMs": {"type": "integer", "minimum": 0, "maximum": 10000},
-        "drainDelay": {"type": "string", "pattern": "^[0-9]+(ms|s|m)$"}
+        "drainDelay": {"type": "string", "pattern": "^[0-9]+(ms|s|m)$"},
+        "goMemLimit": {"type": "string", "pattern": "^([0-9]+(B|KiB|MiB|GiB)?)?$"}
       }
     },
     "containerPort": {"type": "integer", "minimum": 1, "maximum": 65535},

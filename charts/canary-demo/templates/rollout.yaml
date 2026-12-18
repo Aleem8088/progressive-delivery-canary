@@ -87,10 +87,10 @@ spec:
               value: {{ .Values.app.extraLatencyMs | int | toString | quote }}
             - name: DRAIN_DELAY
               value: {{ .Values.app.drainDelay | quote }}
+            {{- with .Values.app.goMemLimit }}
             - name: GOMEMLIMIT
-              valueFrom:
-                resourceFieldRef:
-                  resource: limits.memory
+              value: {{ . | quote }}
+            {{- end }}
           startupProbe:
             httpGet:
               path: /healthz

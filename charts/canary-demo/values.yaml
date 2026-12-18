@@ -24,6 +24,12 @@ app:
   extraLatencyMs: 0
   # How long the pod keeps serving after SIGTERM while reporting not-ready.
   drainDelay: 5s
+  # Soft heap limit for the Go runtime, kept a little under
+  # resources.limits.memory so the GC works harder before the OOM killer
+  # steps in. A static value rather than a resourceFieldRef: the Argo
+  # Rollouts controller rewrites resourceFieldRef with a defaulted divisor,
+  # which then conflicts with Helm 4's server-side apply on the next upgrade.
+  goMemLimit: 56MiB
 
 serviceAccount:
   create: true

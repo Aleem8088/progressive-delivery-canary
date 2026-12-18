@@ -97,7 +97,7 @@ sum(increase(http_requests_total{..., rollouts_pod_template_hash="<canary>"}[1m]
   - A Rollout with canary steps and background analysis,
     `progressDeadlineAbort`, probes (startup, readiness, liveness),
     requests/limits, a restricted securityContext, topology spread per
-    ReplicaSet, and `GOMEMLIMIT` taken from the memory limit.
+    ReplicaSet, and `GOMEMLIMIT` set just under the memory limit.
   - An AnalysisTemplate with the two gates.
   - A Service, PDB, ServiceAccount (no token mounted) and ServiceMonitor.
   - A `values.schema.json` that rejects things like `errorRate: 1.5` or a
@@ -175,6 +175,11 @@ window) are what I would start from on a real cluster.
   from the first canary pod.
 - **Only `GET /` is instrumented.** Probes and scrapes would otherwise pad
   the success rate and drag down the latency.
+- **Static `GOMEMLIMIT`, not a `resourceFieldRef`.** My first version read
+  the memory limit through the downward API. The first e2e run failed on the
+  v2 upgrade: the Argo Rollouts controller writes back a defaulted `divisor`
+  on that field, and Helm 4's server-side apply then reported a field-manager
+  conflict. A plain value avoids the fight over ownership.
 - **One binary, three tags.** 1.0.0, 2.0.0 and 3.0.0 are the same image.
   What makes 3.0.0 bad is its values file. The thing under test is the
   rollout machinery, not a contrived code change.
