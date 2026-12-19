@@ -204,6 +204,14 @@ window) are what I would start from on a real cluster.
 
 ## Limitations and what's not done
 
+- The end-to-end test has only run on GitHub-hosted runners so far. On my
+  own machine I ran the unit tests, linters, chart checks and the image smoke
+  test, but not the kind cycle.
+- One early e2e run failed on a race in the test itself: the Rollout reported
+  Healthy while the old pods were still draining, and the probe caught three
+  1.0.0 responses. The test now waits for the old pods to be gone before it
+  probes. It is a timing-based test on shared runners, so treat a single red
+  run as something to look at, not proof of a regression.
 - Kind only. I have not run this on a managed cluster; the chart should work
   there, but the platform values are tuned for a laptop and a CI runner.
 - No Grafana, Alertmanager or alert rules. The Argo Rollouts controller
