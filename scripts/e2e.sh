@@ -93,7 +93,9 @@ probe_expect() {
     /loadgen probe -url "$SVC_URL" -n 60 -expect-version "$1"
 }
 
-canary_pods() {
+# pods_with_hash <pod-hash>: pods of a revision that still exist, including
+# ones that are terminating (they keep serving during the drain delay).
+pods_with_hash() {
   kubectl -n "$APP_NS" get pods -l "rollouts-pod-template-hash=$1" \
     --field-selector=status.phase!=Succeeded,status.phase!=Failed \
     -o name 2>/dev/null | wc -l | tr -d ' '
@@ -138,6 +140,11 @@ analysis_report "$H2" >&2
 if grep -qv '^Successful$' <<<"$phases"; then
   die "v2 promoted but an AnalysisRun did not succeed: $phases"
 fi
+# "Healthy" is reported as soon as the old ReplicaSet is scaled to zero, but
+# its pods are still draining and can answer for a few seconds. Wait for
+# them to be gone before checking who serves.
+no_v1_pods() { [[ "$(pods_with_hash "$H1")" == "0" ]]; }
+wait_until "v1 pods gone" 120 no_v1_pods
 probe_expect 2.0.0 >/dev/null
 info "probe: all responses from 2.0.0"
 
@@ -159,7 +166,7 @@ info "v3 analysis runs: $(echo "$phases" | tr '\n' ' ')"
 analysis_report "$H3" >&2
 grep -qx 'Failed' <<<"$phases" || die "expected a Failed AnalysisRun for v3, got: $phases"
 
-no_canary_pods() { [[ "$(canary_pods "$H3")" == "0" ]]; }
+no_canary_pods() { [[ "$(pods_with_hash "$H3")" == "0" ]]; }
 wait_until "v3 pods scaled away" 120 no_canary_pods
 
 stable_ready() {

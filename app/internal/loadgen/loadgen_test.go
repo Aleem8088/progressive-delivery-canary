@@ -28,7 +28,9 @@ func versionServer(t *testing.T, version string, failEvery int64) *httptest.Serv
 }
 
 func client(url string) *Client {
-	return &Client{HTTP: &http.Client{Timeout: 2 * time.Second}, URL: url}
+	// Generous timeout: on a starved CI host a loopback request can take
+	// seconds, and a timeout would show up as a spurious transport error.
+	return &Client{HTTP: &http.Client{Timeout: 15 * time.Second}, URL: url}
 }
 
 func TestProbeCountsCodesAndVersions(t *testing.T) {
