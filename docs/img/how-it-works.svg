@@ -1,0 +1,264 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850" width="1200" height="850" font-family="-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <title>How progressive-delivery-canary works: animated data flow</title>
+  <desc>Animated diagram of a canary release with Argo Rollouts and Prometheus. 1: a release values file (image tag 2.0.0) is applied with helm upgrade and changes the Rollout spec. 2: the Argo Rollouts controller sees the new revision. 3: it runs setWeight 20, so one of five pods runs the new version. 4: the load generator sends 20 requests per second through the Service, which kube-proxy spreads across stable and canary pods. 5: Prometheus scrapes /metrics from every pod and the ServiceMonitor copies the rollouts-pod-template-hash label onto each series. 6: the background AnalysisRun queries Prometheus for the canary pods only: success rate at least 0.95 and p95 latency at most 250ms. 7: the verdict goes back to the controller. 8: if the gates keep passing, the weight steps 40, 60, 80, 100 and the new version is promoted. 9: if a gate fails twice, the rollout aborts, the canary pods are scaled to zero and all traffic stays on the stable version. The cycle repeats every 16 seconds.</desc>
+  <defs>
+    <style>
+      .bg{fill:#ffffff}
+      .title{font-size:34px;font-weight:800;fill:#111827}
+      .accent{fill:#dc2626}
+      .subtitle{font-size:15px;fill:#4b5563}
+      .card{fill:#ffffff;stroke-width:2}
+      .ct{font-size:14px;font-weight:700;fill:#ffffff;text-anchor:middle}
+      .tx{font-size:11.5px;fill:#374151}
+      .mono{font-size:11px;fill:#374151;font-family:Consolas,'SF Mono',Menlo,monospace}
+      .muted{font-size:11px;fill:#6b7280}
+      .lbl{font-size:11px;fill:#374151;font-weight:600}
+      .zone-l{font-size:11px;font-weight:700;fill:#64748b;letter-spacing:.6px}
+      .req{fill:none;stroke:#dc2626;stroke-width:2.2;stroke-dasharray:7 5;animation:dash 1s linear infinite}
+      .res{fill:none;stroke:#2563eb;stroke-width:2.2;stroke-dasharray:7 5;animation:dash 1s linear infinite}
+      .int{fill:none;stroke:#374151;stroke-width:1.8;stroke-dasharray:4 4;animation:dash 1.4s linear infinite}
+      .ok{fill:none;stroke:#16a34a;stroke-width:2.4;stroke-dasharray:9 5;animation:dash 1s linear infinite}
+      .bad{fill:none;stroke:#be185d;stroke-width:2.4;stroke-dasharray:3 4;animation:dash .8s linear infinite}
+      @keyframes dash{to{stroke-dashoffset:-24}}
+      .badge{fill:#dc2626}
+      .badge-t{font-size:13px;font-weight:800;fill:#fff;text-anchor:middle;dominant-baseline:central}
+      .tl-t{font-size:11px;fill:#374151;text-anchor:middle}
+      .legend{font-size:12px;fill:#374151}
+      .foot{font-size:11px;fill:#6b7280}
+      .chip-t{font-size:11px;font-weight:800;text-anchor:middle;letter-spacing:.5px}
+    </style>
+    <marker id="aReq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+    <marker id="aRes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <marker id="aInt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+    <marker id="aOk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+    <marker id="aBad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#be185d"/></marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.12"/></filter>
+    <radialGradient id="gReq"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#ef4444"/><stop offset="1" stop-color="#ef4444" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gRes"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#3b82f6"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gInt"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#4b5563"/><stop offset="1" stop-color="#4b5563" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gOk"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#22c55e"/><stop offset="1" stop-color="#22c55e" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gBad"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#db2777"/><stop offset="1" stop-color="#db2777" stop-opacity="0"/></radialGradient>
+  </defs>
+
+  <rect class="bg" width="1200" height="850"/>
+
+  <text x="40" y="58" class="title">How <tspan class="accent">progressive-delivery-canary</tspan> works</text>
+  <text x="40" y="88" class="subtitle">A new version gets 20% of the pods, Prometheus judges only those pods, and Argo Rollouts promotes it or aborts back to stable.</text>
+  <text x="1160" y="34" class="foot" text-anchor="end">github.com/Aleem8088/progressive-delivery-canary</text>
+
+
+  <!-- Zones -->
+  <rect x="318" y="116" width="860" height="198" rx="16" fill="#f1f5f9"/>
+  <text x="334" y="136" class="zone-l">CONTROL PLANE</text>
+  <rect x="22" y="392" width="852" height="262" rx="16" fill="#f0fdfa"/>
+  <text x="38" y="412" class="zone-l">DATA PLANE · NAMESPACE demo</text>
+  <rect x="932" y="392" width="246" height="262" rx="16" fill="#fff7ed"/>
+  <text x="948" y="645" class="zone-l">OBSERVABILITY</text>
+
+
+  <!-- Cards -->
+  <g id="c-release" filter="url(#shadow)">
+    <rect class="card" x="36" y="150" width="216" height="146" rx="12" stroke="#6366f1" stroke-width="2"/>
+    <rect x="36" y="150" width="216" height="30" rx="12" fill="#6366f1"/><rect x="36" y="166" width="216" height="14" fill="#6366f1"/>
+    <text x="144" y="170" class="ct">Git release</text>
+  </g>
+  <g transform="translate(52,192)" fill="none" stroke="#6366f1" stroke-width="2"><circle cx="8" cy="5" r="4"/><circle cx="8" cy="31" r="4"/><circle cx="28" cy="12" r="4"/><path d="M8 9 V27 M28 16 C28 26 8 20 8 27"/></g>
+  <text x="96" y="206" class="mono">releases/v2.yaml</text>
+  <text x="96" y="224" class="tx">image tag 2.0.0</text>
+  <text x="52" y="256" class="tx">make deploy-v2 runs</text>
+  <text x="52" y="274" class="tx">helm upgrade on the chart</text>
+  <g id="c-rollout" filter="url(#shadow)">
+    <rect class="card" x="340" y="150" width="216" height="146" rx="12" stroke="#dc2626" stroke-width="3"/>
+    <rect x="340" y="150" width="216" height="30" rx="12" fill="#dc2626"/><rect x="340" y="166" width="216" height="14" fill="#dc2626"/>
+    <text x="448" y="170" class="ct">Rollout · canary-demo</text>
+  </g>
+  <g transform="translate(356,188)" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"><path d="M0 30 H8 V22 H16 V14 H24 V6 H32"/><path d="M0 30 H32 V6"/></g>
+  <text x="400" y="198" class="muted">canary weight</text>
+  <text x="540" y="198" text-anchor="end" style="font-size:12px;font-weight:800;fill:#111827" opacity="1">0%<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0;1" keyTimes="0;0.24;0.93"/></text>
+  <text x="540" y="198" text-anchor="end" style="font-size:12px;font-weight:800;fill:#111827" opacity="0">20%<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0;1;0" keyTimes="0;0.24;0.71;0.84;0.93"/></text>
+  <text x="540" y="198" text-anchor="end" style="font-size:12px;font-weight:800;fill:#111827" opacity="0">40%<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.71;0.73"/></text>
+  <text x="540" y="198" text-anchor="end" style="font-size:12px;font-weight:800;fill:#111827" opacity="0">60%<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.73;0.75"/></text>
+  <text x="540" y="198" text-anchor="end" style="font-size:12px;font-weight:800;fill:#111827" opacity="0">80%<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.75;0.77"/></text>
+  <text x="540" y="198" text-anchor="end" style="font-size:12px;font-weight:800;fill:#111827" opacity="0">100%<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.77;0.84"/></text>
+  <rect x="400" y="205" width="140" height="11" rx="5.5" fill="#e5e7eb"/>
+  <rect x="400" y="205" width="0" height="11" rx="5.5" fill="#f59e0b">
+    <animate attributeName="width" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;28;56;84;112;140;28;0" keyTimes="0;0.24;0.71;0.73;0.75;0.77;0.84;0.93"/>
+    <animate attributeName="fill" dur="16s" repeatCount="indefinite" calcMode="discrete" values="#f59e0b;#16a34a;#f59e0b" keyTimes="0;0.77;0.84"/>
+  </rect>
+  <text x="356" y="242" class="muted">status</text>
+  <rect x="400" y="228" width="140" height="22" rx="11" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5">
+    <animate attributeName="fill" dur="16s" repeatCount="indefinite" calcMode="discrete" values="#fef3c7;#dcfce7;#fef3c7;#fce7f3" keyTimes="0;0.77;0.84;0.93"/>
+    <animate attributeName="stroke" dur="16s" repeatCount="indefinite" calcMode="discrete" values="#f59e0b;#16a34a;#f59e0b;#be185d" keyTimes="0;0.77;0.84;0.93"/>
+  </rect>
+  <text x="470" y="243" class="chip-t" style="fill:#92400e">PROGRESSING<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0;1;0" keyTimes="0;0.77;0.84;0.93"/></text>
+  <text x="470" y="243" class="chip-t" style="fill:#166534" opacity="0">PROMOTED<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.77;0.84"/></text>
+  <text x="470" y="243" class="chip-t" style="fill:#be185d" opacity="0">ABORTED<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1" keyTimes="0;0.93"/></text>
+  <text x="356" y="278" class="tx">steps 20 → 40 → 60 → 80, pause each</text>
+  <g id="c-ctrl" filter="url(#shadow)">
+    <rect class="card" x="644" y="150" width="216" height="146" rx="12" stroke="#0ea5e9" stroke-width="2"/>
+    <rect x="644" y="150" width="216" height="30" rx="12" fill="#0ea5e9"/><rect x="644" y="166" width="216" height="14" fill="#0ea5e9"/>
+    <text x="752" y="170" class="ct">Argo Rollouts controller</text>
+  </g>
+  <g transform="translate(660,190)" fill="none" stroke="#0ea5e9" stroke-width="2"><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="3"/><path d="M16 2 V7 M16 25 V30 M2 16 H7 M25 16 H30 M6 6 L9.5 9.5 M22.5 22.5 L26 26 M26 6 L22.5 9.5 M6 26 L9.5 22.5"/></g>
+  <text x="704" y="202" class="tx">Walks the steps:</text>
+  <text x="704" y="220" class="tx">setWeight, then pause</text>
+  <text x="660" y="256" class="tx">Starts one background</text>
+  <text x="660" y="274" class="tx">AnalysisRun per revision</text>
+  <g id="c-ar" filter="url(#shadow)">
+    <rect class="card" x="948" y="150" width="216" height="146" rx="12" stroke="#7c3aed" stroke-width="2"/>
+    <rect x="948" y="150" width="216" height="30" rx="12" fill="#7c3aed"/><rect x="948" y="166" width="216" height="14" fill="#7c3aed"/>
+    <text x="1056" y="170" class="ct">AnalysisRun</text>
+  </g>
+  <g transform="translate(964,188)" fill="none" stroke="#7c3aed" stroke-width="2"><circle cx="13" cy="13" r="10"/><path d="M20.5 20.5 L30 30"/><path d="M8 13 L12 17 L18 9"/></g>
+  <circle cx="1010" cy="197" r="4.5" fill="#d1d5db"><animate attributeName="fill" dur="16s" repeatCount="indefinite" calcMode="discrete" values="#d1d5db;#16a34a;#be185d" keyTimes="0;0.56;0.85"/></circle>
+  <text x="1020" y="201" class="tx">success-rate ≥ 0.95</text>
+  <circle cx="1010" cy="219" r="4.5" fill="#d1d5db"><animate attributeName="fill" dur="16s" repeatCount="indefinite" calcMode="discrete" values="#d1d5db;#16a34a;#be185d" keyTimes="0;0.56;0.85"/></circle>
+  <text x="1020" y="223" class="tx">latency-p95 ≤ 250ms</text>
+  <text x="964" y="256" class="tx">Canary pods only. One bad</text>
+  <text x="964" y="274" class="tx">reading is OK, two abort</text>
+  <g id="c-loadgen" filter="url(#shadow)">
+    <rect class="card" x="36" y="466" width="216" height="120" rx="12" stroke="#0d9488" stroke-width="2"/>
+    <rect x="36" y="466" width="216" height="30" rx="12" fill="#0d9488"/><rect x="36" y="482" width="216" height="14" fill="#0d9488"/>
+    <text x="144" y="486" class="ct">loadgen</text>
+  </g>
+  <g transform="translate(52,510)" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round"><path d="M0 4 H24 M19 0 L24 4 L19 8"/><path d="M0 14 H30 M25 10 L30 14 L25 18"/><path d="M0 24 H24 M19 20 L24 24 L19 28"/></g>
+  <text x="96" y="520" class="tx">20 rps, open loop</text>
+  <text x="96" y="538" class="tx">no keep-alives</text>
+  <text x="52" y="570" class="muted">fresh connection per request</text>
+  <g id="c-svc" filter="url(#shadow)">
+    <rect class="card" x="340" y="466" width="216" height="120" rx="12" stroke="#0d9488" stroke-width="2"/>
+    <rect x="340" y="466" width="216" height="30" rx="12" fill="#0d9488"/><rect x="340" y="482" width="216" height="14" fill="#0d9488"/>
+    <text x="448" y="486" class="ct">Service canary-demo</text>
+  </g>
+  <g transform="translate(356,508)" fill="none" stroke="#0d9488" stroke-width="2"><circle cx="16" cy="16" r="6"/><circle cx="3" cy="3" r="3"/><circle cx="29" cy="3" r="3"/><circle cx="16" cy="31" r="3"/><path d="M5 5 L12 12 M27 5 L20 12 M16 22 V28"/></g>
+  <text x="400" y="520" class="tx">kube-proxy spreads</text>
+  <text x="400" y="538" class="tx">connections over pods</text>
+  <text x="356" y="570" class="muted">weight = canary pods / 5</text>
+  <g id="c-canary" filter="url(#shadow)">
+    <rect class="card" x="644" y="420" width="216" height="92" rx="12" stroke="#f59e0b" stroke-width="2"/>
+    <rect x="644" y="420" width="216" height="30" rx="12" fill="#f59e0b"/><rect x="644" y="436" width="216" height="14" fill="#f59e0b"/>
+    <text x="752" y="440" class="ct">Canary ReplicaSet</text>
+  </g>
+  <g transform="translate(660,460)" fill="#f59e0b" stroke="#b45309" stroke-width="1.5" opacity="0.25">
+    <path d="M14 0 L27 7 V21 L14 28 L1 21 V7 Z"/><path d="M1 7 L14 14 L27 7 M14 14 V28" fill="none"/>
+    <animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0.25;1;0.25" keyTimes="0;0.24;0.93"/>
+  </g>
+  <text x="702" y="472" class="tx">new version</text>
+  <text x="702" y="490" class="tx">1 of 5 pods = 20%</text>
+  <g id="c-stable" filter="url(#shadow)">
+    <rect class="card" x="644" y="540" width="216" height="92" rx="12" stroke="#16a34a" stroke-width="2"/>
+    <rect x="644" y="540" width="216" height="30" rx="12" fill="#16a34a"/><rect x="644" y="556" width="216" height="14" fill="#16a34a"/>
+    <text x="752" y="560" class="ct">Stable ReplicaSet</text>
+  </g>
+  <g transform="translate(660,580)" fill="none" stroke="#16a34a" stroke-width="1.5">
+    <path d="M14 0 L27 7 V21 L14 28 L1 21 V7 Z"/><path d="M1 7 L14 14 L27 7 M14 14 V28"/>
+  </g>
+  <text x="702" y="592" class="tx">previous version</text>
+  <text x="702" y="610" class="tx">the other 4 of 5 pods</text>
+  <g id="c-prom" filter="url(#shadow)">
+    <rect class="card" x="948" y="430" width="216" height="196" rx="12" stroke="#ea580c" stroke-width="2"/>
+    <rect x="948" y="430" width="216" height="30" rx="12" fill="#ea580c"/><rect x="948" y="446" width="216" height="14" fill="#ea580c"/>
+    <text x="1056" y="450" class="ct">Prometheus</text>
+  </g>
+  <g transform="translate(964,474)" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"><rect x="0" y="0" width="32" height="28" rx="4"/><path d="M3 18 H9 L13 8 L18 23 L22 13 H29"/></g>
+  <text x="1008" y="486" class="tx">scrapes /metrics</text>
+  <text x="1008" y="504" class="tx">every 5s (kind)</text>
+  <text x="964" y="536" class="tx">ServiceMonitor copies the</text>
+  <text x="964" y="554" class="tx">pod label onto each series:</text>
+  <text x="964" y="576" class="mono">rollouts_pod_template_hash</text>
+  <text x="964" y="604" class="muted">so a query can pick the canary</text>
+
+  <!-- Flow paths -->
+  <path id="p1" class="req" d="M252 210 H337" marker-end="url(#aReq)"/>
+  <path id="p2" class="int" d="M556 196 H641" marker-end="url(#aInt)"/>
+  <path id="p8" class="ok" d="M644 262 H559" marker-end="url(#aOk)"/>
+  <path id="p7" class="int" d="M948 220 H863" marker-end="url(#aInt)"/>
+  <path id="p3" class="int" d="M700 296 V417" marker-end="url(#aInt)"/>
+  <path id="p9" class="bad" d="M812 296 V417" marker-end="url(#aBad)"/>
+  <path id="p6a" class="req" d="M992 296 V427" marker-end="url(#aReq)"/>
+  <path id="p6b" class="res" d="M1120 430 V299" marker-end="url(#aRes)"/>
+  <path id="p4a" class="req" d="M252 526 H337" marker-end="url(#aReq)"/>
+  <path id="p4b" class="req" d="M556 510 C 600 510, 598 466, 641 466" marker-end="url(#aReq)"/>
+  <path id="p4c" class="req" d="M556 542 C 600 542, 598 586, 641 586" marker-end="url(#aReq)"/>
+  <path id="p5a" class="res" d="M860 466 H945" marker-end="url(#aRes)"/>
+  <path id="p5b" class="res" d="M860 586 H945" marker-end="url(#aRes)"/>
+
+  <!-- Step badges and labels (beside the arrows) -->
+  <g><circle cx="296" cy="188" r="13" fill="#dc2626"/><text x="296" y="188" class="badge-t">1</text><text x="296" y="234" class="lbl" text-anchor="middle">helm upgrade</text></g>
+  <g><circle cx="600" cy="174" r="13" fill="#dc2626"/><text x="600" y="174" class="badge-t">2</text><text x="600" y="217" class="lbl" text-anchor="middle">new revision</text></g>
+  <g><circle cx="600" cy="240" r="13" fill="#16a34a"/><text x="600" y="240" class="badge-t">8</text><text x="600" y="285" class="lbl" text-anchor="middle" style="fill:#16a34a">promote</text></g>
+  <g><circle cx="904" cy="198" r="13" fill="#dc2626"/><text x="904" y="198" class="badge-t">7</text><text x="904" y="243" class="lbl" text-anchor="middle">verdict</text></g>
+  <g><circle cx="676" cy="356" r="13" fill="#dc2626"/><text x="676" y="356" class="badge-t">3</text><text x="656" y="360" class="lbl" text-anchor="end">setWeight 20</text></g>
+  <g><circle cx="836" cy="356" r="13" fill="#be185d"/><text x="836" y="356" class="badge-t">9</text><text x="856" y="360" class="lbl" style="fill:#be185d">abort</text></g>
+  <g><circle cx="1056" cy="356" r="13" fill="#dc2626"/><text x="1056" y="356" class="badge-t">6</text><text x="980" y="360" class="lbl" text-anchor="end">query</text><text x="1132" y="360" class="lbl">result</text></g>
+  <g><circle cx="296" cy="504" r="13" fill="#dc2626"/><text x="296" y="504" class="badge-t">4</text><text x="296" y="548" class="lbl" text-anchor="middle">20 rps</text></g>
+  <g><circle cx="904" cy="526" r="13" fill="#dc2626"/><text x="904" y="526" class="badge-t">5</text><text x="904" y="556" class="lbl" text-anchor="middle">scrape</text></g>
+
+  <!-- Packets: one shared 16s cycle; each step owns a window of it -->
+  <circle r="9" fill="url(#gReq)" opacity="1"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.0001;0.07;1"><mpath href="#p1"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.07"/></circle>
+  <circle r="8" fill="url(#gInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.08;0.15;1"><mpath href="#p2"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.08;0.15"/></circle>
+  <circle r="8" fill="url(#gInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.16;0.24;1"><mpath href="#p3"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.16;0.24"/></circle>
+  <circle r="9" fill="url(#gReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.25;0.3;1"><mpath href="#p4a"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.25;0.3"/></circle>
+  <circle r="9" fill="url(#gReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3;0.36;1"><mpath href="#p4b"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.3;0.36"/></circle>
+  <circle r="9" fill="url(#gReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3;0.36;1"><mpath href="#p4c"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.3;0.36"/></circle>
+  <circle r="9" fill="url(#gRes)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.37;0.45;1"><mpath href="#p5a"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.37;0.45"/></circle>
+  <circle r="9" fill="url(#gRes)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.37;0.45;1"><mpath href="#p5b"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.37;0.45"/></circle>
+  <circle r="9" fill="url(#gReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.46;0.51;1"><mpath href="#p6a"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.46;0.51"/></circle>
+  <circle r="9" fill="url(#gRes)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.51;0.56;1"><mpath href="#p6b"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.51;0.56"/></circle>
+  <circle r="8" fill="url(#gInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.57;0.64;1"><mpath href="#p7"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.57;0.64"/></circle>
+  <circle r="10" fill="url(#gOk)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.65;0.71;1"><mpath href="#p8"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.65;0.71"/></circle>
+  <circle r="10" fill="url(#gBad)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.85;0.93;1"><mpath href="#p9"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.85;0.93"/></circle>
+  <!-- Card outline pulses when a packet arrives -->
+  <rect x="336" y="146" width="224" height="154" rx="15" fill="none" stroke="#dc2626" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.055;0.075;0.13;1"/></rect>
+  <rect x="640" y="146" width="224" height="154" rx="15" fill="none" stroke="#0ea5e9" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.135;0.155;0.21;1"/></rect>
+  <rect x="640" y="416" width="224" height="100" rx="15" fill="none" stroke="#f59e0b" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.225;0.245;0.3;1"/></rect>
+  <rect x="336" y="462" width="224" height="128" rx="15" fill="none" stroke="#0d9488" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.285;0.305;0.36;1"/></rect>
+  <rect x="640" y="416" width="224" height="100" rx="15" fill="none" stroke="#dc2626" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.345;0.365;0.42;1"/></rect>
+  <rect x="640" y="536" width="224" height="100" rx="15" fill="none" stroke="#dc2626" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.345;0.365;0.42;1"/></rect>
+  <rect x="944" y="426" width="224" height="204" rx="15" fill="none" stroke="#ea580c" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.435;0.455;0.51;1"/></rect>
+  <rect x="944" y="426" width="224" height="204" rx="15" fill="none" stroke="#ea580c" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.495;0.515;0.57;1"/></rect>
+  <rect x="944" y="146" width="224" height="154" rx="15" fill="none" stroke="#7c3aed" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.545;0.565;0.62;1"/></rect>
+  <rect x="640" y="146" width="224" height="154" rx="15" fill="none" stroke="#0ea5e9" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.625;0.645;0.7;1"/></rect>
+  <rect x="336" y="146" width="224" height="154" rx="15" fill="none" stroke="#16a34a" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.695;0.715;0.77;1"/></rect>
+  <rect x="640" y="416" width="224" height="100" rx="15" fill="none" stroke="#be185d" stroke-width="3.5" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.95;0;0" keyTimes="0;0.915;0.935;0.99;1"/></rect>
+
+  <!-- End-to-end timeline -->
+  <g transform="translate(60,708)">
+    <text x="0" y="-22" style="font-size:13px;font-weight:700;fill:#111827">End to end</text>
+    <text x="1060" y="-22" text-anchor="end" class="muted">8 and 9 are the two possible endings: a good build is promoted, a bad one is aborted</text>
+    <line x1="20" y1="12" x2="1060" y2="12" stroke="#e5e7eb" stroke-width="6" stroke-linecap="round"/>
+    <line x1="20" y1="12" x2="20" y2="12" stroke="#dc2626" stroke-width="6" stroke-linecap="round">
+      <animate attributeName="x2" dur="16s" repeatCount="indefinite" values="20;150;280;410;540;670;800;930;1060;1060" keyTimes="0;0.08;0.16;0.25;0.37;0.46;0.57;0.65;0.85;1"/>
+    </line>
+    <circle cx="20" cy="12" r="19" fill="none" stroke="#dc2626" stroke-width="3" stroke-opacity="0.35" opacity="1"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.07"/></circle>
+    <g><circle cx="20" cy="12" r="13" fill="#dc2626"/><text x="20" y="12" class="badge-t">1</text><text x="20" y="48" class="tl-t">helm upgrade</text></g>
+    <circle cx="150" cy="12" r="19" fill="none" stroke="#dc2626" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.08;0.15"/></circle>
+    <g><circle cx="150" cy="12" r="13" fill="#dc2626"/><text x="150" y="12" class="badge-t">2</text><text x="150" y="48" class="tl-t">New revision</text></g>
+    <circle cx="280" cy="12" r="19" fill="none" stroke="#dc2626" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.16;0.24"/></circle>
+    <g><circle cx="280" cy="12" r="13" fill="#dc2626"/><text x="280" y="12" class="badge-t">3</text><text x="280" y="48" class="tl-t">setWeight 20</text></g>
+    <circle cx="410" cy="12" r="19" fill="none" stroke="#dc2626" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.25;0.36"/></circle>
+    <g><circle cx="410" cy="12" r="13" fill="#dc2626"/><text x="410" y="12" class="badge-t">4</text><text x="410" y="48" class="tl-t">Live traffic</text></g>
+    <circle cx="540" cy="12" r="19" fill="none" stroke="#dc2626" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.37;0.45"/></circle>
+    <g><circle cx="540" cy="12" r="13" fill="#dc2626"/><text x="540" y="12" class="badge-t">5</text><text x="540" y="48" class="tl-t">Scrape</text></g>
+    <circle cx="670" cy="12" r="19" fill="none" stroke="#dc2626" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.46;0.56"/></circle>
+    <g><circle cx="670" cy="12" r="13" fill="#dc2626"/><text x="670" y="12" class="badge-t">6</text><text x="670" y="48" class="tl-t">Query canary</text></g>
+    <circle cx="800" cy="12" r="19" fill="none" stroke="#dc2626" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.57;0.64"/></circle>
+    <g><circle cx="800" cy="12" r="13" fill="#dc2626"/><text x="800" y="12" class="badge-t">7</text><text x="800" y="48" class="tl-t">Verdict</text></g>
+    <circle cx="930" cy="12" r="19" fill="none" stroke="#16a34a" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.65;0.84"/></circle>
+    <g><circle cx="930" cy="12" r="13" fill="#16a34a"/><text x="930" y="12" class="badge-t">8</text><text x="930" y="48" class="tl-t">Pass: promote</text></g>
+    <circle cx="1060" cy="12" r="19" fill="none" stroke="#be185d" stroke-width="3" stroke-opacity="0.35" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1" keyTimes="0;0.85"/></circle>
+    <g><circle cx="1060" cy="12" r="13" fill="#be185d"/><text x="1060" y="12" class="badge-t">9</text><text x="1060" y="48" class="tl-t">Fail: abort</text></g>
+  </g>
+
+  <!-- Legend -->
+  <g transform="translate(60,800)">
+    <rect x="-12" y="-18" width="1092" height="32" rx="8" fill="#f9fafb" stroke="#e5e7eb"/>
+    <line x1="0" y1="-2" x2="36" y2="-2" class="req" marker-end="url(#aReq)"/><text x="46" y="2" class="legend">Request / query</text>
+    <line x1="168" y1="-2" x2="204" y2="-2" class="res" marker-end="url(#aRes)"/><text x="214" y="2" class="legend">Response / metrics</text>
+    <line x1="350" y1="-2" x2="386" y2="-2" class="int" marker-end="url(#aInt)"/><text x="396" y="2" class="legend">Internal (controller)</text>
+    <line x1="540" y1="-2" x2="576" y2="-2" class="ok" marker-end="url(#aOk)"/><text x="586" y="2" class="legend">Promote path</text>
+    <line x1="696" y1="-2" x2="732" y2="-2" class="bad" marker-end="url(#aBad)"/><text x="742" y="2" class="legend">Abort / rollback path</text>
+    <circle cx="904" cy="-2" r="7" fill="url(#gReq)"/><text x="918" y="2" class="legend">Live packet (animated)</text>
+  </g>
+  <text x="1160" y="838" class="foot" text-anchor="end">Built from scratch with sample data: a demo app and a load generator, no real users</text>
+</svg>

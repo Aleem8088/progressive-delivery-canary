@@ -11,6 +11,11 @@ version on every push and checks that it gets thrown out.
 It was built from scratch as a portfolio project. The service is a small demo
 app and all traffic comes from a load generator; there are no real users.
 
+![How progressive-delivery-canary works: animated data flow](docs/img/how-it-works.svg)
+
+[Read the full write-up](docs/blog.md). For sharing, there is also a GIF of
+the same animation in [`docs/img/how-it-works.gif`](docs/img/how-it-works.gif).
+
 ## What it does
 
 A new version goes out to 20% of the pods, then 40, 60, 80, with a pause at
